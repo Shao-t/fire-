@@ -121,6 +121,8 @@ export class ParticleSystem {
       attr.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute(name, attr);
     }
+    // 沒有 position 屬性時 three.js 算不出繪製數量(變成 Infinity,什麼都不畫),所以明確指定
+    geometry.setDrawRange(0, maxParticles);
     this.geometry = geometry;
 
     const pointTexture = ParticleSystem.makeSpriteTexture();
