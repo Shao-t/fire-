@@ -10,16 +10,19 @@ import { PostProcessing } from './core/PostProcessing.js';
 // Renderer / Scene / Camera
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+const DPR_MAX = Math.min(window.devicePixelRatio, 2);
+const DPR_MIN = 1;
+let dpr = DPR_MAX;
+renderer.setPixelRatio(dpr);
 console.info('[fireworks] WebGL2 context:', renderer.capabilities.isWebGL2);
 
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 1, 6000);
-camera.position.set(0, 180, 640);
-camera.lookAt(0, 300, 0);
+camera.position.set(0, 230, 640);
+camera.lookAt(0, 400, 0); // 煙火放大後,視角中心上移
 
 // ---------------------------------------------------------------------------
 // 環境:地面(水面)+ 星空,純氛圍,不參與煙火邏輯
@@ -59,6 +62,7 @@ const soundManager = new SoundManager();
 const fireworkManager = new FireworkManager(particleSystem, rocketManager, soundManager);
 const uiManager = new UIManager();
 const postProcessing = new PostProcessing(renderer, scene, camera);
+particleSystem.setPixelRatio(dpr);
 
 // ---------------------------------------------------------------------------
 // 互動:點擊/觸控 -> 射線投射到面向攝影機的發射平面 -> 決定發射座標
@@ -77,7 +81,7 @@ function handleInteract(clientX, clientY) {
 
   if (raycaster.ray.intersectPlane(launchPlane, hitPoint)) {
     const x = THREE.MathUtils.clamp(hitPoint.x, -420, 420);
-    const z = THREE.MathUtils.clamp(hitPoint.y * 0.4, -200, 200); // 用畫面上下決定一點景深
+    const z = THREE.MathUtils.clamp((hitPoint.y - 400) * 0.4, -200, 200); // 400 = 視線中心高度 // 用畫面上下決定一點景深
     const mode = uiManager.getMode();
     fireworkManager.launch(x, z, mode);
     uiManager.showLabel(MODE_LABELS[mode]);
@@ -107,6 +111,7 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 const fpsEl = document.getElementById('fps');
 let fpsAccum = 0, fpsFrames = 0, fpsTimer = 0;
+let lowFpsSeconds = 0;
 
 function animate() {
   requestAnimationFrame(animate);
@@ -122,6 +127,15 @@ function animate() {
   fpsAccum += dt; fpsFrames++;
   if (fpsAccum >= 0.5) {
     fpsEl.textContent = `FPS: ${Math.round(fpsFrames / fpsAccum)}`;
+    // 自動調解析度:連續 2 次(約 1 秒)低於 55fps 就降 0.25,直到 DPR_MIN。只降不升,避免來回震盪。
+    const fps = fpsFrames / fpsAccum;
+    lowFpsSeconds = fps < 55 ? lowFpsSeconds + 1 : 0;
+    if (lowFpsSeconds >= 2 && dpr > DPR_MIN) {
+      dpr = Math.max(DPR_MIN, dpr - 0.25);
+      postProcessing.setPixelRatio(renderer, dpr, window.innerWidth, window.innerHeight);
+      particleSystem.setPixelRatio(dpr);
+      lowFpsSeconds = 0;
+    }
     fpsAccum = 0; fpsFrames = 0;
   }
 }

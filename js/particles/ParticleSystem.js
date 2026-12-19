@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SPREAD, SIZE_SCALE } from '../config.js';
 
 /**
  * GPU 粒子系統
@@ -28,6 +29,8 @@ attribute float aTrailFade; // 0=火星本體(最亮), 1=拖尾末端(最暗)
 
 uniform float uTime;
 uniform float uPixelRatio;
+uniform float uSpread;   // 整體放大倍率(只放大位移,不影響生命/顏色)
+uniform float uSizeScale;
 uniform float uTrailStep; // 每一節拖尾代表往回推多少秒
 
 varying vec3 vColor;
@@ -61,14 +64,14 @@ void main() {
   // 重力:二次項下墜
   vec3 gravityTerm = vec3(0.0, -aGravity * t * t * 0.5, 0.0);
 
-  vec3 pos = aSpawnPos + dragTerm + gravityTerm;
+  vec3 pos = aSpawnPos + (dragTerm + gravityTerm) * uSpread;
 
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
   float sizeFade = mix(0.35, 1.0, lifeRatio);
   float trailShrink = 1.0 - aTrailFade * 0.65; // 拖尾越尾端越細
-  gl_PointSize = aSize * sizeFade * trailShrink * uPixelRatio * (320.0 / max(0.001, -mvPosition.z));
+  gl_PointSize = aSize * uSizeScale * sizeFade * trailShrink * uPixelRatio * (320.0 / max(0.001, -mvPosition.z));
 
   // 三段式生命顏色漸變(供變色菊等特效使用;單色特效三個顏色相同即可)
   vec3 col;
@@ -131,6 +134,8 @@ export class ParticleSystem {
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 1.5) },
+        uSpread: { value: SPREAD },
+        uSizeScale: { value: SIZE_SCALE },
         uAlphaMul: { value: 1.0 },
         uBrightness: { value: 2.1 },
         uTrailStep: { value: 0.045 },
@@ -174,6 +179,12 @@ export class ParticleSystem {
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     return tex;
+  }
+
+  /** 解析度改變時同步點大小(點大小以像素計,需跟著縮放) */
+  setPixelRatio(r) {
+    this.material.uniforms.uPixelRatio.value = r;
+    this.reflectionMaterial.uniforms.uPixelRatio.value = r;
   }
 
   /** 每幀由外部呼叫,更新 shader 內部時間 uniform */

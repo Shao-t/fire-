@@ -13,6 +13,8 @@
  * }
  */
 
+import { SPREAD } from '../config.js';
+
 function randRange(a, b) { return a + Math.random() * (b - a); }
 
 function sphereDir() {
@@ -37,9 +39,9 @@ export function predictPosition(spawnPos, vel, gravity, drag, t) {
   }
   const gy = -gravity * t * t * 0.5;
   return {
-    x: spawnPos.x + dragX,
-    y: spawnPos.y + dragY + gy,
-    z: spawnPos.z + dragZ,
+    x: spawnPos.x + dragX * SPREAD,
+    y: spawnPos.y + (dragY + gy) * SPREAD,
+    z: spawnPos.z + dragZ * SPREAD,
   };
 }
 

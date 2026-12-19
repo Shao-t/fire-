@@ -46,6 +46,12 @@ export class PostProcessing {
     );
   }
 
+  setPixelRatio(renderer, r, w, h) {
+    renderer.setPixelRatio(r);
+    this.composer.setPixelRatio(r);
+    this.resize(renderer, w, h);
+  }
+
   resize(renderer, w, h) {
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w / 2, h / 2);
