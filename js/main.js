@@ -5,6 +5,7 @@ import { FireworkManager } from './managers/FireworkManager.js';
 import { SoundManager } from './audio/SoundManager.js';
 import { UIManager, MODE_LABELS } from './ui/UIManager.js';
 import { PostProcessing } from './core/PostProcessing.js';
+import { createMoon } from './environment/Moon.js';
 
 // ---------------------------------------------------------------------------
 // Renderer / Scene / Camera
@@ -54,6 +55,7 @@ function buildStarfield() {
   return new THREE.Points(geo, mat);
 }
 scene.add(buildStarfield());
+const moon = createMoon();
 
 // ---------------------------------------------------------------------------
 // 核心系統
@@ -104,6 +106,7 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  moon.resize(camera.aspect);
   renderer.setSize(w, h);
   postProcessing.resize(renderer, w, h);
 });
@@ -165,6 +168,7 @@ slowBtn.addEventListener('click', () => {
   speedIdx = (speedIdx + 1) % SPEEDS.length;
   slowBtn.textContent = 'スロー' + ['', '½', '¼'][speedIdx];
   slowBtn.classList.toggle('active', speedIdx !== 0);
+  soundManager.timeScale = 1 / SPEEDS[speedIdx];
 });
 const fpsEl = document.getElementById('fps');
 let fpsAccum = 0, fpsFrames = 0, fpsTimer = 0;
@@ -178,10 +182,12 @@ function animate() {
   const elapsed = simTime;
   updateImpact(dt * SPEEDS[speedIdx], simTime);
 
+  moon.update(dt);
   fireworkManager.update(dt * SPEEDS[speedIdx], elapsed);
   particleSystem.setTime(elapsed);
 
   postProcessing.render();
+  moon.render(renderer);
 
   fpsAccum += dt; fpsFrames++;
   if (fpsAccum >= 0.5) {

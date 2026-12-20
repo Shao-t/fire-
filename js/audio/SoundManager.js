@@ -147,6 +147,7 @@ export class SoundManager {
     this.master = null;
     this.reverb = null;
     this.samples = {};
+    this.timeScale = 1; // 慢動作時 >1,音效的延遲與間隔等比拉長(音高不變)
   }
 
   unlock() {
@@ -234,18 +235,19 @@ export class SoundManager {
   explode(mode) {
     if (!this.ctx) return;
     const p = PROFILES[mode] || PROFILES.giant;
-    const t = this.ctx.currentTime + p.delay;
+    const ts = this.timeScale;
+    const t = this.ctx.currentTime + p.delay * ts;
     if (this.samples.main && this.samples.main.length) {
       const m = MIX[mode] || MIX.giant;
       this.playSample('main', t, p.gain, m.rate);
       this.playSample('thump', t, m.thump, m.rate);
-      this.playSample('crack', t + 0.02, m.crack, 1);
+      this.playSample('crack', t + 0.02 * ts, m.crack, 1);
       // 千輪:子花陸續的小爆聲(取代合成的 pops)
       for (let i = 0; i < m.pops; i++) {
-        this.playSample('pop', t + 0.45 + Math.random() * 0.65, rand(0.25, 0.5), rand(0.9, 1.3), rand(-0.7, 0.7));
+        this.playSample('pop', t + (0.45 + Math.random() * 0.65) * ts, rand(0.25, 0.5), rand(0.9, 1.3), rand(-0.7, 0.7));
       }
       // 遠方另一發的回響,增加空間感
-      if (Math.random() < m.far) this.playSample('far', t + rand(0.5, 1.5), 0.22, rand(0.9, 1.05), rand(-0.6, 0.6));
+      if (Math.random() < m.far) this.playSample('far', t + rand(0.5, 1.5) * ts, 0.22, rand(0.9, 1.05), rand(-0.6, 0.6));
       return;
     }
     buildBoom(this.ctx, this.boomOut, this.noiseBuffer, t, mode);
