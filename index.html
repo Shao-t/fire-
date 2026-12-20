@@ -12,6 +12,11 @@
   }
   #scene { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 
+  /* 爆炸時天空染色:放在 WebGL 之外,避免被 bloom 把整片天空放大成白色 */
+  #sky-flash { position: fixed; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+               mix-blend-mode: screen; will-change: opacity;
+               background: radial-gradient(ellipse at 50% 38%, var(--sky-c, #fa4) 0%, transparent 78%); }
+
   /* 和風縦書きメニュー:右端に縦並び */
   #ui { position: fixed; top: 50%; right: 14px; transform: translateY(-50%);
         display: flex; flex-direction: column; align-items: center; z-index: 10; }
@@ -43,6 +48,7 @@
 </head>
 <body>
 <canvas id="scene"></canvas>
+<div id="sky-flash"></div>
 <div id="type-label"></div>
 <div id="fps">FPS: --</div>
 <div id="hint">画面をタップして花火を打ち上げ</div>

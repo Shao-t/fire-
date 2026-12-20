@@ -12,6 +12,7 @@ export class FireworkManager {
     this.sound = soundManager;
     this.time = 0;
     this.queue = []; // { time, run }
+    this.onBurst = null; // 爆炸瞬間的回呼 (mode, origin),給鏡頭震動/天空染色用
   }
 
   launch(x, z, mode) {
@@ -24,6 +25,7 @@ export class FireworkManager {
     const { immediate, scheduled } = ExplosionFactory.create(mode, origin, t);
     this.particles.emitBatch(immediate);
     this.sound.explode();
+    if (this.onBurst) this.onBurst(mode, origin);
     for (const s of scheduled) {
       this._schedule(t + s.delay, (t2) => this.particles.emitBatch(s.build(t2)));
     }

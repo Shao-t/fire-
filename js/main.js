@@ -23,6 +23,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 1, 6000);
 camera.position.set(0, 230, 640);
 camera.lookAt(0, 400, 0); // 煙火放大後,視角中心上移
+const CAM_BASE = camera.position.clone();
+const CAM_TARGET = new THREE.Vector3(0, 400, 0);
 
 // ---------------------------------------------------------------------------
 // 環境:地面(水面)+ 星空,純氛圍,不參與煙火邏輯
@@ -90,6 +92,7 @@ function handleInteract(clientX, clientY) {
 
 canvas.addEventListener('click', (e) => handleInteract(e.clientX, e.clientY));
 canvas.addEventListener('touchend', (e) => {
+  e.preventDefault(); // 擋掉隨後合成的 click,否則手機上一次點擊會發射兩發
   const t = e.changedTouches[0];
   handleInteract(t.clientX, t.clientY);
 });
@@ -114,6 +117,49 @@ const clock = new THREE.Clock();
 const SPEEDS = [1, 0.5, 0.25];
 let speedIdx = 0;
 let simTime = 0;
+
+// ---------------------------------------------------------------------------
+// 爆炸衝擊:鏡頭震動 + 天空瞬間染上煙火顏色
+// 只動相機位置與清除色,不增加任何粒子或繪製,所以不耗額外效能。
+// 全部用模擬時鐘(simTime)衰減,慢動作時會一起變慢。
+// ---------------------------------------------------------------------------
+const IMPACT = {
+  phoenix:     { shake: 4.5, sky: 0.22, color: '255,150,64' },
+  giant:       { shake: 7.0, sky: 0.30, color: '255,217,115' },
+  senrin:      { shake: 3.5, sky: 0.20, color: '230,128,204' },
+  colorChange: { shake: 3.5, sky: 0.20, color: '140,102,255' },
+};
+const SHAKE_MAX = 9;   // 連發時的上限,避免畫面晃到暈
+const SKY_MAX = 0.38;  // 疊層不透明度上限
+let shakeAmp = 0, skyLevel = 0, skyShown = false;
+const skyEl = document.getElementById('sky-flash');
+
+fireworkManager.onBurst = (mode) => {
+  const imp = IMPACT[mode];
+  if (!imp) return;
+  shakeAmp = Math.min(SHAKE_MAX, shakeAmp + imp.shake);
+  skyLevel = Math.min(SKY_MAX, skyLevel + imp.sky);
+  skyEl.style.setProperty('--sky-c', `rgb(${imp.color})`);
+  skyShown = true;
+};
+
+function updateImpact(simDt, t) {
+  shakeAmp *= Math.exp(-simDt * 7);   // 約 0.15 秒衰減到 1/e
+  skyLevel *= Math.exp(-simDt * 3.5); // 約 0.3 秒
+  // 兩組不同頻率的正弦疊加,比純隨機抖動更像真實的衝擊波
+  camera.position.set(
+    CAM_BASE.x + shakeAmp * (Math.sin(t * 53) + 0.6 * Math.sin(t * 91 + 1.7)),
+    CAM_BASE.y + shakeAmp * (Math.sin(t * 61 + 0.9) + 0.6 * Math.sin(t * 83)),
+    CAM_BASE.z
+  );
+  camera.lookAt(CAM_TARGET);
+  if (skyLevel > 0.002) {
+    skyEl.style.opacity = skyLevel.toFixed(3);
+  } else if (skyShown) { // 淡出完畢:關掉疊層,待機時不產生任何合成成本
+    skyEl.style.opacity = '0';
+    skyShown = false;
+  }
+}
 const slowBtn = document.getElementById('btnSlow');
 slowBtn.addEventListener('click', () => {
   speedIdx = (speedIdx + 1) % SPEEDS.length;
@@ -130,6 +176,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05); // 避免tab切換回來時dt過大暴衝
   simTime += dt * SPEEDS[speedIdx];
   const elapsed = simTime;
+  updateImpact(dt * SPEEDS[speedIdx], simTime);
 
   fireworkManager.update(dt * SPEEDS[speedIdx], elapsed);
   particleSystem.setTime(elapsed);
