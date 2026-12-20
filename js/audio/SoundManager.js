@@ -22,6 +22,8 @@ const TRIM = 0.17; // 整體音量修整:乾訊號峰值落在約 -3dBFS
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
+const SAMPLE_RATE = { phoenix: 1.0, giant: 0.92, senrin: 1.08, colorChange: 1.0 };
+
 export function makeNoise(ctx, seconds = 3) {
   const len = Math.floor(ctx.sampleRate * seconds);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -130,6 +132,7 @@ export class SoundManager {
     this.noiseBuffer = null;
     this.master = null;
     this.reverb = null;
+    this.samples = [];
   }
 
   unlock() {
@@ -164,6 +167,19 @@ export class SoundManager {
     this.boomOut = ctx.createGain();
     this.boomOut.connect(this.master);
     this.boomOut.connect(this.reverb);
+    this.loadSamples();
+  }
+
+  // 載入真實錄音片段;失敗就保持空陣列,explode 會退回合成音
+  loadSamples() {
+    const ctx = this.ctx;
+    [1, 2, 3, 4].forEach(async (i) => {
+      try {
+        const res = await fetch(new URL(`../../audio/boom${i}.mp3`, import.meta.url));
+        if (!res.ok) return;
+        this.samples.push(await ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch (e) { /* 忽略,用合成音 */ }
+    });
   }
 
   launch() {
@@ -183,6 +199,15 @@ export class SoundManager {
   explode(mode) {
     if (!this.ctx) return;
     const p = PROFILES[mode] || PROFILES.giant;
+    if (this.samples.length) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.samples[Math.floor(Math.random() * this.samples.length)];
+      src.playbackRate.value = (SAMPLE_RATE[mode] || 1) * rand(0.96, 1.04);
+      const g = this.ctx.createGain(); g.gain.value = p.gain;
+      src.connect(g).connect(this.master);
+      src.start(this.ctx.currentTime + p.delay);
+      return;
+    }
     buildBoom(this.ctx, this.boomOut, this.noiseBuffer, this.ctx.currentTime + p.delay, mode);
   }
 }
