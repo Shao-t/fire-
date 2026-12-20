@@ -22,7 +22,21 @@ const TRIM = 0.17; // 整體音量修整:乾訊號峰值落在約 -3dBFS
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
-const SAMPLE_RATE = { phoenix: 1.0, giant: 0.92, senrin: 1.08, colorChange: 1.0 };
+// 真實錄音片段分類(檔名見 audio/)。main=主爆炸,thump=低頻悶雷,crack=明亮爆裂,far=遠方爆炸,pop=短促小爆
+const SAMPLE_FILES = {
+  main: ['boom1', 'boom2', 'boom3', 'boom4', 'big1', 'big2', 'big3', 'big4', 'mid1'],
+  thump: ['thump1', 'thump2'],
+  crack: ['crack1', 'crack2', 'crack3'],
+  far: ['far1', 'far2', 'far3'],
+  pop: ['pop1', 'pop2'],
+};
+// 各煙火的疊層配方:rate=主爆炸音高,thump/crack=疊層音量,pops=小爆數量,far=遠方回響機率
+const MIX = {
+  phoenix:     { rate: 1.0,  thump: 0.5, crack: 0.4, pops: 0,  far: 0.4 },
+  giant:       { rate: 0.92, thump: 0.8, crack: 0.5, pops: 0,  far: 0.6 },
+  senrin:      { rate: 1.08, thump: 0.2, crack: 0.5, pops: 9,  far: 0.3 },
+  colorChange: { rate: 1.0,  thump: 0.4, crack: 0.5, pops: 0,  far: 0.4 },
+};
 
 export function makeNoise(ctx, seconds = 3) {
   const len = Math.floor(ctx.sampleRate * seconds);
@@ -132,7 +146,7 @@ export class SoundManager {
     this.noiseBuffer = null;
     this.master = null;
     this.reverb = null;
-    this.samples = [];
+    this.samples = {};
   }
 
   unlock() {
@@ -170,16 +184,37 @@ export class SoundManager {
     this.loadSamples();
   }
 
-  // 載入真實錄音片段;失敗就保持空陣列,explode 會退回合成音
+  // 載入真實錄音片段;失敗的就略過,main 載不到時 explode 會退回合成音
   loadSamples() {
     const ctx = this.ctx;
-    [1, 2, 3, 4].forEach(async (i) => {
-      try {
-        const res = await fetch(new URL(`../../audio/boom${i}.mp3`, import.meta.url));
-        if (!res.ok) return;
-        this.samples.push(await ctx.decodeAudioData(await res.arrayBuffer()));
-      } catch (e) { /* 忽略,用合成音 */ }
-    });
+    for (const [cat, names] of Object.entries(SAMPLE_FILES)) {
+      this.samples[cat] = [];
+      names.forEach(async (n) => {
+        try {
+          const res = await fetch(new URL(`../../audio/${n}.mp3`, import.meta.url));
+          if (!res.ok) return;
+          this.samples[cat].push(await ctx.decodeAudioData(await res.arrayBuffer()));
+        } catch (e) { /* 忽略 */ }
+      });
+    }
+  }
+
+  // 播放某類別的隨機一段;pan 為 -1~1 左右聲道
+  playSample(cat, when, gain, rate, pan = 0) {
+    const list = this.samples[cat];
+    if (!list || !list.length) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = list[Math.floor(Math.random() * list.length)];
+    src.playbackRate.value = rate * rand(0.96, 1.04);
+    const g = ctx.createGain(); g.gain.value = gain;
+    let node = src.connect(g);
+    if (pan && ctx.createStereoPanner) {
+      const sp = ctx.createStereoPanner(); sp.pan.value = pan;
+      node = node.connect(sp);
+    }
+    node.connect(this.master);
+    src.start(when);
   }
 
   launch() {
@@ -199,15 +234,20 @@ export class SoundManager {
   explode(mode) {
     if (!this.ctx) return;
     const p = PROFILES[mode] || PROFILES.giant;
-    if (this.samples.length) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.samples[Math.floor(Math.random() * this.samples.length)];
-      src.playbackRate.value = (SAMPLE_RATE[mode] || 1) * rand(0.96, 1.04);
-      const g = this.ctx.createGain(); g.gain.value = p.gain;
-      src.connect(g).connect(this.master);
-      src.start(this.ctx.currentTime + p.delay);
+    const t = this.ctx.currentTime + p.delay;
+    if (this.samples.main && this.samples.main.length) {
+      const m = MIX[mode] || MIX.giant;
+      this.playSample('main', t, p.gain, m.rate);
+      this.playSample('thump', t, m.thump, m.rate);
+      this.playSample('crack', t + 0.02, m.crack, 1);
+      // 千輪:子花陸續的小爆聲(取代合成的 pops)
+      for (let i = 0; i < m.pops; i++) {
+        this.playSample('pop', t + 0.45 + Math.random() * 0.65, rand(0.25, 0.5), rand(0.9, 1.3), rand(-0.7, 0.7));
+      }
+      // 遠方另一發的回響,增加空間感
+      if (Math.random() < m.far) this.playSample('far', t + rand(0.5, 1.5), 0.22, rand(0.9, 1.05), rand(-0.6, 0.6));
       return;
     }
-    buildBoom(this.ctx, this.boomOut, this.noiseBuffer, this.ctx.currentTime + p.delay, mode);
+    buildBoom(this.ctx, this.boomOut, this.noiseBuffer, t, mode);
   }
 }
