@@ -9,15 +9,16 @@
  */
 
 // delay:聲音晚於畫面幾秒  f0→f1:低頻本體的音高下滑  body:本體長度倍率
-// rumble:隆隆尾音秒數(-30dB 約在 rumble×0.85 秒)  pops:千輪子花的小爆裂聲數量
+// rumble:隆隆尾音長度(-30dB 約在 rumble×0.7 秒)  pops:千輪子花的小爆裂聲數量
+// crack/crackTau:高頻「啪」的強度與衰減(錄音是遠距離收音沒有這段,但近處聽的花火有,可避免悶)
 const PROFILES = {
-  phoenix:     { delay: 0.28, f0: 120, f1: 76, body: 0.9, rumble: 2.8, gain: 0.85, pops: 0 },
-  giant:       { delay: 0.38, f0: 108, f1: 70, body: 1.0, rumble: 3.3, gain: 1.0,  pops: 0 },
-  senrin:      { delay: 0.30, f0: 130, f1: 80, body: 0.6, rumble: 2.0, gain: 0.7,  pops: 10 },
-  colorChange: { delay: 0.28, f0: 122, f1: 78, body: 0.8, rumble: 2.5, gain: 0.8,  pops: 0 },
+  phoenix:     { delay: 0.14, f0: 135, f1: 88, body: 0.9, rumble: 1.5,  gain: 0.85, pops: 0,  crack: 2.0, crackTau: 0.035 },
+  giant:       { delay: 0.20, f0: 125, f1: 82, body: 1.0, rumble: 1.65, gain: 1.0,  pops: 0,  crack: 2.2, crackTau: 0.040 },
+  senrin:      { delay: 0.15, f0: 145, f1: 95, body: 0.6, rumble: 1.25, gain: 0.7,  pops: 10, crack: 2.1, crackTau: 0.028 },
+  colorChange: { delay: 0.14, f0: 138, f1: 90, body: 0.8, rumble: 1.4,  gain: 0.8,  pops: 0,  crack: 2.2, crackTau: 0.032 },
 };
 
-const TRIM = 0.21; // 整體音量修整:乾訊號峰值落在約 -3dBFS
+const TRIM = 0.17; // 整體音量修整:乾訊號峰值落在約 -3dBFS
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -70,7 +71,7 @@ export function buildBoom(ctx, out, noiseBuf, t, mode) {
   const shaper = ctx.createWaveShaper();
   shaper.curve = makeSaturation();
   const g1 = ctx.createGain();
-  const end1 = env(ctx, g1.gain, t, 0.9, 0.012, 0.22 * p.body, 1.6 * p.body);
+  const end1 = env(ctx, g1.gain, t, 0.75, 0.01, 0.14 * p.body, 1.0 * p.body);
   osc.connect(shaper).connect(g1).connect(bus);
   osc.start(t); osc.stop(end1);
 
@@ -78,31 +79,45 @@ export function buildBoom(ctx, out, noiseBuf, t, mode) {
   const n2 = noiseSource(ctx, noiseBuf, t, 0.8);
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 220 * pitch; bp.Q.value = 0.6;
   const g2 = ctx.createGain();
-  env(ctx, g2.gain, t, 4.5, 0.006, 0.12, 0.6);
+  env(ctx, g2.gain, t, 4.5, 0.005, 0.08, 0.5);
   n2.connect(bp).connect(g2).connect(bus);
 
+  // 2b) 700Hz 左右的中頻,給爆炸「厚度」,不然只剩低頻會悶
+  const n2b = noiseSource(ctx, noiseBuf, t, 0.5);
+  const bp2 = ctx.createBiquadFilter(); bp2.type = 'bandpass'; bp2.frequency.value = 700 * pitch; bp2.Q.value = 0.8;
+  const g2b = ctx.createGain();
+  env(ctx, g2b.gain, t, 3.5, 0.003, 0.05, 0.3);
+  n2b.connect(bp2).connect(g2b).connect(bus);
+
+  // 2c) 高頻「啪」:1.5kHz 以上的短促裂響,起音 1ms,是清脆感的來源
+  const n2c = noiseSource(ctx, noiseBuf, t, 0.4);
+  const hpc = ctx.createBiquadFilter(); hpc.type = 'highpass'; hpc.frequency.value = 1500; hpc.Q.value = 0.7;
+  const gc = ctx.createGain();
+  env(ctx, gc.gain, t, p.crack, 0.001, p.crackTau, 0.25);
+  n2c.connect(hpc).connect(gc).connect(bus);
+
   // 3) 隆隆尾音:低通噪音,衰減到 -30dB 約 rumble×0.85 秒
-  const rumDur = p.rumble + 0.6;
+  const rumDur = p.rumble + 0.4;
   const n3 = noiseSource(ctx, noiseBuf, t, rumDur);
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55; hp.Q.value = 0.7;
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 130 * pitch; lp.Q.value = 0.8;
   const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 170;
   const g3 = ctx.createGain();
-  env(ctx, g3.gain, t, 13, 0.03, p.rumble * 0.28, rumDur);
+  env(ctx, g3.gain, t, 9, 0.02, p.rumble * 0.28, rumDur);
   n3.connect(hp).connect(lp).connect(lp2).connect(g3).connect(bus);
 
   // 3b) 尾音裡的中低頻(約 200Hz),錄音尾音中占 8~26%,也讓手機喇叭聽得到
   const n3b = noiseSource(ctx, noiseBuf, t, rumDur);
   const bp3 = ctx.createBiquadFilter(); bp3.type = 'bandpass'; bp3.frequency.value = 200; bp3.Q.value = 0.6;
   const g3b = ctx.createGain();
-  env(ctx, g3b.gain, t, 3.5, 0.03, p.rumble * 0.2, rumDur);
+  env(ctx, g3b.gain, t, 2.5, 0.02, p.rumble * 0.2, rumDur);
   n3b.connect(bp3).connect(g3b).connect(bus);
 
   // 4) 千輪:子花的小爆裂聲,在母彈綻放時間(約 0.55~0.85 秒後)陸續出現
   for (let i = 0; i < p.pops; i++) {
     const tp = t + 0.45 + Math.random() * 0.6;
     const ns = noiseSource(ctx, noiseBuf, tp, 0.25);
-    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = rand(260, 700); f.Q.value = 0.9;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = rand(500, 2200); f.Q.value = 0.9;
     const g = ctx.createGain();
     env(ctx, g.gain, tp, rand(0.12, 0.3), 0.004, 0.035, 0.2);
     ns.connect(f).connect(g).connect(bus);
@@ -135,8 +150,8 @@ export class SoundManager {
     this.master.gain.value = 0.9;
     this.master.connect(comp);
 
-    // 殘響:用指數衰減噪音當脈衝響應(約 1.6 秒),營造夜空的空曠感
-    const irLen = Math.floor(ctx.sampleRate * 1.6);
+    // 殘響:用指數衰減噪音當脈衝響應(約 0.9 秒),只留一點空曠感,太長會拖
+    const irLen = Math.floor(ctx.sampleRate * 0.9);
     const ir = ctx.createBuffer(2, irLen, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = ir.getChannelData(c);
@@ -144,7 +159,7 @@ export class SoundManager {
     }
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = ir;
-    const wet = ctx.createGain(); wet.gain.value = 0.28;
+    const wet = ctx.createGain(); wet.gain.value = 0.10;
     this.reverb.connect(wet).connect(this.master);
     this.boomOut = ctx.createGain();
     this.boomOut.connect(this.master);
