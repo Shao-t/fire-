@@ -7,6 +7,24 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 /**
+ * three.js 內建 UnrealBloomPass 的模糊核 sigma 等於核半徑,等於只取高斯曲線 ±1σ,
+ * 邊緣還有約 60% 強度就被硬切掉。遇到極亮的光點(疊加的火星)會被糊成「方塊」。
+ * 這裡把 sigma 改成 半徑/3(取到 ±3σ),輪廓就會是圓的。
+ */
+class SmoothBloomPass extends UnrealBloomPass {
+  getSeperableBlurMaterial(kernelRadius) {
+    const material = super.getSeperableBlurMaterial(kernelRadius);
+    const sigma = kernelRadius / 3;
+    const coefficients = [];
+    for (let i = 0; i < kernelRadius; i++) {
+      coefficients.push(0.39894 * Math.exp(-0.5 * i * i / (sigma * sigma)) / sigma);
+    }
+    material.uniforms.gaussianCoefficients.value = coefficients;
+    return material;
+  }
+}
+
+/**
  * PostProcessing
  *
  * 只負責「畫面後製」,不知道場景裡有什麼東西。
@@ -22,7 +40,7 @@ export class PostProcessing {
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));
 
-    this.bloomPass = new UnrealBloomPass(
+    this.bloomPass = new SmoothBloomPass(
       new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), // 半解析度算bloom,省很多
       1.6,   // strength
       0.8,   // radius
