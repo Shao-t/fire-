@@ -24,7 +24,7 @@ export class FireworkManager {
   _burst(mode, origin, t) {
     const { immediate, scheduled } = ExplosionFactory.create(mode, origin, t);
     this.particles.emitBatch(immediate);
-    this.sound.explode();
+    this.sound.explode(mode);
     if (this.onBurst) this.onBurst(mode, origin);
     for (const s of scheduled) {
       this._schedule(t + s.delay, (t2) => this.particles.emitBatch(s.build(t2)));
