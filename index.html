@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>日本花火引擎 - GPU Particle Engine</title>
+<title>日本花火エンジン - GPU Particle Engine</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
@@ -12,14 +12,19 @@
   }
   #scene { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 
-  #ui { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%);
-        display: flex; gap: 12px; z-index: 10; flex-wrap: wrap; justify-content: center; }
+  /* 和風縦書きメニュー:右端に縦並び */
+  #ui { position: fixed; top: 50%; right: 14px; transform: translateY(-50%);
+        display: flex; flex-direction: column; align-items: center; z-index: 10; }
   .btn {
-    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
-    color: #fff; padding: 12px 22px; border-radius: 999px; font-size: 13px;
-    cursor: pointer; backdrop-filter: blur(8px); transition: 0.3s; font-family: sans-serif;
+    writing-mode: vertical-rl; text-orientation: upright;
+    background: none; border: none; border-right: 1.5px solid rgba(255,255,255,0.2); border-radius: 0;
+    color: rgba(255,255,255,0.55); padding: 16px 9px; font-size: 15px; letter-spacing: 0.35em;
+    cursor: pointer; transition: 0.3s;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
+    -webkit-tap-highlight-color: transparent;
   }
-  .btn.active { background: rgba(255,200,80,0.3); border-color: #ffe580; color: #ffe580; }
+  .btn.active { color: #ff7b6b; border-right: 2px solid #d8402f; text-shadow: 0 0 12px rgba(255,90,70,0.45); }
+  #btnSlow { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.2); font-size: 12px; letter-spacing: 0.2em; }
 
   #type-label {
     position: fixed; top: 30px; right: 30px; color: #ffe580; font-size: 16px;
@@ -30,7 +35,7 @@
     z-index: 10; font-family: monospace;
   }
   #hint {
-    position: fixed; top: 60px; left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
     color: rgba(255,255,255,0.55); font-size: 12px; z-index: 10; font-family: sans-serif;
     text-align: center;
   }
@@ -40,14 +45,14 @@
 <canvas id="scene"></canvas>
 <div id="type-label"></div>
 <div id="fps">FPS: --</div>
-<div id="hint">點擊 / 觸控畫面發射煙火</div>
+<div id="hint">画面をタップして花火を打ち上げ</div>
 
 <div id="ui">
-  <button class="btn" id="btnPhoenix">復興祈願 ─ 不死鳥</button>
+  <button class="btn" id="btnPhoenix">不死鳥</button>
   <button class="btn" id="btnGiant">正三尺玉</button>
-  <button class="btn active" id="btnSenrin">彩雲孔雀千輪</button>
-  <button class="btn" id="btnColorChange">職人藝 ─ 變色菊</button>
-  <button class="btn" id="btnSlow">慢動作 1x</button>
+  <button class="btn active" id="btnSenrin">孔雀千輪</button>
+  <button class="btn" id="btnColorChange">変色菊</button>
+  <button class="btn" id="btnSlow">スロー</button>
 </div>
 
 <script type="importmap">

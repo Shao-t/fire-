@@ -117,7 +117,7 @@ let simTime = 0;
 const slowBtn = document.getElementById('btnSlow');
 slowBtn.addEventListener('click', () => {
   speedIdx = (speedIdx + 1) % SPEEDS.length;
-  slowBtn.textContent = `慢動作 ${SPEEDS[speedIdx]}x`;
+  slowBtn.textContent = 'スロー' + ['', '½', '¼'][speedIdx];
   slowBtn.classList.toggle('active', speedIdx !== 0);
 });
 const fpsEl = document.getElementById('fps');

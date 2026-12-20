@@ -184,8 +184,9 @@ function flash(origin, now) {
   return {
     pos: [origin.x, origin.y, origin.z],
     vel: [0, 0, 0],
-    colorA: [1, 1, 1], colorB: [1, 0.9, 0.7], colorC: [1, 0.7, 0.4],
-    spawnTime: now, life: 0.18, size: 90, gravity: 0, drag: 0,
+    // 閃光強度 -20%:顏色乘 0.8、大小 90 -> 72
+    colorA: [0.8, 0.8, 0.8], colorB: [0.8, 0.72, 0.56], colorC: [0.8, 0.56, 0.32],
+    spawnTime: now, life: 0.18, size: 72, gravity: 0, drag: 0,
   };
 }
 

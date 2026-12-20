@@ -2,7 +2,7 @@ export const MODE_LABELS = {
   phoenix: '復興祈願 ─ 不死鳥',
   giant: '正三尺玉',
   senrin: '彩雲孔雀千輪',
-  colorChange: '職人藝 ─ 變色菊',
+  colorChange: '職人の技 ─ 変色菊',
 };
 
 const BUTTONS = {
