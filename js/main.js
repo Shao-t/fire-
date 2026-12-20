@@ -109,6 +109,17 @@ window.addEventListener('resize', () => {
 // Animation Loop
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
+
+// 慢動作:整個模擬時鐘乘上倍率,爆炸、拖尾、重力、子爆裂會一起變慢(不是掉幀)
+const SPEEDS = [1, 0.5, 0.25];
+let speedIdx = 0;
+let simTime = 0;
+const slowBtn = document.getElementById('btnSlow');
+slowBtn.addEventListener('click', () => {
+  speedIdx = (speedIdx + 1) % SPEEDS.length;
+  slowBtn.textContent = `慢動作 ${SPEEDS[speedIdx]}x`;
+  slowBtn.classList.toggle('active', speedIdx !== 0);
+});
 const fpsEl = document.getElementById('fps');
 let fpsAccum = 0, fpsFrames = 0, fpsTimer = 0;
 let lowFpsSeconds = 0;
@@ -117,9 +128,10 @@ function animate() {
   requestAnimationFrame(animate);
 
   const dt = Math.min(clock.getDelta(), 0.05); // 避免tab切換回來時dt過大暴衝
-  const elapsed = clock.elapsedTime;
+  simTime += dt * SPEEDS[speedIdx];
+  const elapsed = simTime;
 
-  fireworkManager.update(dt, elapsed);
+  fireworkManager.update(dt * SPEEDS[speedIdx], elapsed);
   particleSystem.setTime(elapsed);
 
   postProcessing.render();
